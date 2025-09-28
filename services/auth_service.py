@@ -4,11 +4,11 @@ Authentication service containing business logic for user registration and authe
 from typing import Dict, Any
 from bson import ObjectId
 
-from models.user import UserRegistrationRequest, UserInDB
+from models.user import UserRegistrationRequest, UserInDB, UserLoginRequest, UserResponse
 from models.portfolio import PortfolioInDB
 from repositories.user_repository import UserRepository
 from repositories.portfolio_repository import PortfolioRepository
-from utils.security import hash_password
+from utils.security import hash_password, verify_password, create_jwt_token
 
 class AuthService:
     def __init__(self):
@@ -87,5 +87,78 @@ class AuthService:
             return {
                 "success": False,
                 "message": "Internal server error during registration",
+                "status_code": 500
+            }
+
+    async def login_user(self, login_data: UserLoginRequest) -> Dict[str, Any]:
+        """
+        Authenticate user and return JWT token.
+        
+        Args:
+            login_data: User login request data
+            
+        Returns:
+            Dictionary with success status, user data, token, and message or error details
+        """
+        
+        try:
+            # Get user by email
+            user_doc = await self.user_repo.get_user_by_email(login_data.email)
+            
+            if not user_doc:
+                error_msg = f"Login failed for email={login_data.email}: User not found"
+                print(error_msg)
+                return {
+                    "success": False,
+                    "message": "Invalid email or password",
+                    "status_code": 401
+                }
+
+            # Verify password
+            if not verify_password(login_data.password, user_doc["password_hash"]):
+                error_msg = f"Login failed for email={login_data.email}: Invalid password"
+                print(error_msg)
+                return {
+                    "success": False,
+                    "message": "Invalid email or password",
+                    "status_code": 401
+                }
+
+            # Create user response object
+            user_response = UserResponse(
+                id=str(user_doc["_id"]),
+                client_id=user_doc["client_id"],
+                name=user_doc["name"],
+                email=user_doc["email"],
+                phone=user_doc["phone"],
+                role=user_doc["role"]
+            )
+
+            # Create JWT token
+            token_data = {
+                "client_id": user_doc["client_id"],
+                "email": user_doc["email"],
+                "role": user_doc["role"]
+            }
+            token = create_jwt_token(token_data)
+
+            print(f"User logged in successfully: email={login_data.email}")
+            return {
+                "success": True,
+                "message": "Login successful",
+                "user": user_response,
+                "token": token,
+                "status_code": 200
+            }
+
+        except Exception as e:
+            error_msg = f"Login failed for email={login_data.email}: {str(e)}"
+            print(f"DEBUG: Exception details: {type(e).__name__}: {str(e)}")
+            import traceback
+            print(f"DEBUG: Traceback: {traceback.format_exc()}")
+            print(error_msg)
+            return {
+                "success": False,
+                "message": "Internal server error during login",
                 "status_code": 500
             }

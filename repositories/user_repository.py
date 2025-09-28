@@ -49,7 +49,7 @@ class UserRepository:
             return UserInDB(**user_doc)
         return None
 
-    async def get_user_by_email(self, email: str) -> Optional[UserInDB]:
+    async def get_user_by_email(self, email: str) -> Optional[dict]:
         """
         Get user by email.
         
@@ -57,13 +57,11 @@ class UserRepository:
             email: User's email address
             
         Returns:
-            UserInDB object if found, None otherwise
+            User document as dict if found, None otherwise
         """
         collection = self._get_collection()
         user_doc = await collection.find_one({"email": email})
-        if user_doc:
-            return UserInDB(**user_doc)
-        return None
+        return user_doc
 
     async def get_user_by_id(self, user_id: ObjectId) -> Optional[UserInDB]:
         """

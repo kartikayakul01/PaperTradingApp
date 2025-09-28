@@ -86,3 +86,21 @@ class UserResponse(BaseModel):
     email: str
     phone: str
     role: str
+
+class UserLoginRequest(BaseModel):
+    """Request model for user login"""
+    email: EmailStr = Field(..., description="User's email address")
+    password: str = Field(..., description="User's password")
+
+    @field_validator('password')
+    @classmethod
+    def validate_password(cls, v):
+        if not v or len(v.strip()) == 0:
+            raise ValueError('Password cannot be empty')
+        return v
+
+class UserLoginResponse(BaseModel):
+    """Response model for user login"""
+    message: str
+    user: UserResponse
+    token: str
