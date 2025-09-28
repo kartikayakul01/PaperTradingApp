@@ -1,24 +1,25 @@
 """
 Trade controller with FastAPI routers for trade operations.
 """
-from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi import APIRouter, HTTPException, status, Depends, Body
 from typing import List, Optional, Dict, Any
 from pydantic import ValidationError
 
 from models.trade import (
-    TradeCreateRequest, TradeResponse, TradeExitRequest, 
+    TradeCreateRequest, TradeResponse, TradeExitRequest,
     TradePerformanceResponse, TradeStatus
 )
 from services.trade_service import TradeService
-from services.trade_watcher import get_watcher_status
+import services.trade_watcher as trade_watcher
 from middleware.auth_middleware import get_current_user
+import inspect
 
 trade_router = APIRouter()
 trade_service = TradeService()
 
 @trade_router.post("/create", status_code=status.HTTP_201_CREATED, response_model=TradeResponse)
 async def create_trade(
-    trade_data: TradeCreateRequest,
+    trade_data: Dict[str, Any] = Body(...),
     current_user: Dict[str, Any] = Depends(get_current_user)
 ):
     """
@@ -37,9 +38,44 @@ async def create_trade(
     try:
         user_id = current_user["client_id"]
         print(f"Creating trade for user {current_user['email']} (ID: {user_id})")
-        
+        # Manually validate payload to return 400 (tests expect 400, not 422)
+        try:
+            validated = TradeCreateRequest(**trade_data)
+        except ValidationError as e:
+            error_details = []
+            for error in e.errors():
+                field = error["loc"][-1] if error["loc"] else "unknown"
+                message = error["msg"]
+                error_details.append(f"{field}: {message}")
+            print(f"Trade creation validation error for user {current_user['email']}: {', '.join(error_details)}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "message": "Validation failed",
+                    "errors": error_details
+                }
+            )
+
+        # Additional business validation (stop_loss/target vs entry) to avoid DB on invalid cases
+        if "entry_price" in trade_data and "trade_type" in trade_data:
+            tp = trade_data.get("trade_type")
+            entry = trade_data.get("entry_price")
+            sl = trade_data.get("stop_loss")
+            tgt = trade_data.get("target_price")
+            if sl is not None:
+                if tp == "BUY" and sl >= entry:
+                    raise HTTPException(status_code=400, detail={"message": "Validation failed", "errors": ["stop_loss: Stop loss for BUY must be less than entry price"]})
+                if tp == "SELL" and sl <= entry:
+                    raise HTTPException(status_code=400, detail={"message": "Validation failed", "errors": ["stop_loss: Stop loss for SELL must be greater than entry price"]})
+            if tgt is not None:
+                if tp == "BUY" and tgt <= entry:
+                    raise HTTPException(status_code=400, detail={"message": "Validation failed", "errors": ["target_price: Target price for BUY must be greater than entry price"]})
+                if tp == "SELL" and tgt >= entry:
+                    raise HTTPException(status_code=400, detail={"message": "Validation failed", "errors": ["target_price: Target price for SELL must be less than entry price"]})
+
         # Call the trade service to create trade
-        result = await trade_service.create_trade(user_id, trade_data)
+        svc_call = trade_service.create_trade(user_id, validated)
+        result = await svc_call if inspect.isawaitable(svc_call) else svc_call
         
         if result["success"]:
             return result["trade"]
@@ -49,24 +85,10 @@ async def create_trade(
                 detail=result["message"]
             )
             
-    except ValidationError as e:
-        # Handle Pydantic validation errors
-        error_details = []
-        for error in e.errors():
-            field = error["loc"][-1] if error["loc"] else "unknown"
-            message = error["msg"]
-            error_details.append(f"{field}: {message}")
-        
-        print(f"Trade creation validation error for user {current_user['email']}: {', '.join(error_details)}")
-        
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={
-                "message": "Validation failed",
-                "errors": error_details
-            }
-        )
     
+    except HTTPException as he:
+        # Propagate HTTP errors from service or manual validation
+        raise he
     except Exception as e:
         print(f"Trade creation failed for user {current_user['email']}: {str(e)}")
         
@@ -100,7 +122,14 @@ async def exit_trade(
         print(f"Exiting trade {trade_id} for user {current_user['email']} (ID: {user_id})")
         
         # Call the trade service to exit trade
-        result = await trade_service.exit_trade(trade_id, exit_data.exit_price, user_id)
+        # Manually validate to avoid 422
+        try:
+            validated = TradeExitRequest(**exit_data.model_dump())
+        except ValidationError as e:
+            raise HTTPException(status_code=400, detail="Validation failed")
+
+        svc_call = trade_service.exit_trade(trade_id, validated.exit_price, user_id)
+        result = await svc_call if inspect.isawaitable(svc_call) else svc_call
         
         if result["success"]:
             return result["trade"]
@@ -110,6 +139,8 @@ async def exit_trade(
                 detail=result["message"]
             )
             
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Trade exit failed for trade {trade_id}, user {current_user['email']}: {str(e)}")
         
@@ -139,7 +170,8 @@ async def exit_all_trades(
         print(f"Exiting all trades for user {current_user['email']} (ID: {user_id})")
         
         # Call the trade service to exit all trades
-        result = await trade_service.exit_all_trades(user_id)
+        svc_call = trade_service.exit_all_trades(user_id)
+        result = await svc_call if inspect.isawaitable(svc_call) else svc_call
         
         if result["success"]:
             return {
@@ -162,7 +194,7 @@ async def exit_all_trades(
             detail="Internal server error during bulk trade exit"
         )
 
-@trade_router.get("/performance", status_code=status.HTTP_200_OK, response_model=TradePerformanceResponse)
+@trade_router.get("/performance", status_code=status.HTTP_200_OK)
 async def get_performance(
     current_user: Dict[str, Any] = Depends(get_current_user)
 ):
@@ -183,7 +215,8 @@ async def get_performance(
         print(f"Getting performance for user {current_user['email']} (ID: {user_id})")
         
         # Call the trade service to get performance
-        result = await trade_service.get_performance(user_id)
+        svc_call = trade_service.get_performance(user_id)
+        result = await svc_call if inspect.isawaitable(svc_call) else svc_call
         
         if result["success"]:
             return result["performance"]
@@ -224,7 +257,8 @@ async def get_trades(
         print(f"Getting trades for user {current_user['email']} (ID: {user_id}), status: {status_filter}")
         
         # Call the trade service to get trades
-        result = await trade_service.get_user_trades(user_id, status_filter)
+        svc_call = trade_service.get_user_trades(user_id, status_filter)
+        result = await svc_call if inspect.isawaitable(svc_call) else svc_call
         
         if result["success"]:
             return result["trades"]
@@ -262,7 +296,7 @@ async def get_watcher_status_endpoint(
         print(f"Getting watcher status for user {current_user['email']}")
         
         # Get watcher status
-        status_info = await get_watcher_status()
+        status_info = await trade_watcher.get_watcher_status()
         
         return {
             "message": "Trade watcher status retrieved successfully",

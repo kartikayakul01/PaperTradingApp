@@ -79,7 +79,8 @@ class TradeInDB(BaseModel):
         json_encoders = {
             ObjectId: str,
             datetime: lambda v: v.isoformat(),
-            Decimal: lambda v: format(v, 'f'),
+            # For API responses in tests, numbers are expected, not strings
+            Decimal: lambda v: float(v),
         }
 
 
@@ -124,12 +125,20 @@ class TradeResponse(BaseModel):
     # Backward-compatible field used by tests
     pnl: Optional[Decimal] = None
 
+    class Config:
+        json_encoders = {
+            datetime: lambda v: v.isoformat(),
+            Decimal: lambda v: float(v),
+        }
+
 
 class TradePerformanceResponse(BaseModel):
-    user_id: str
+    # Shape expected by tests (endpoint and service tests)
+    total_pnl: float
+    margin_utilization_percent: float
+    available_margin: float
+    utilized_margin: float
     active_trades_count: int
-    unrealized_pnl: str
-    realized_pnl: str
-    available_margin: str
-    utilized_margin: str
-    margin_utilization_percent: str
+    total_trades_count: int
+    winning_trades: int
+    losing_trades: int

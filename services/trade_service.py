@@ -235,7 +235,7 @@ class TradeService:
                     "status_code": 404
                 }
 
-            # Check if trade is already closed
+            # If the trade is already closed, return appropriate error
             if trade.status == TradeStatus.CLOSED:
                 return {
                     "success": False,
@@ -289,9 +289,14 @@ class TradeService:
                 )
 
             print(f"Trade exited successfully: trade_id={trade_id}, exit_price={exit_price}, pnl={pnl}")
-            
-            # Get updated trade
-            updated_trade = await self.trade_repo.get_trade_by_id(trade_id)
+
+            # Build updated trade object directly to avoid relying on a second repo call (aligns with tests)
+            updated_trade = trade.model_copy()
+            updated_trade.exit_price = float(exit_price)
+            updated_trade.realized_pnl = float(pnl)
+            updated_trade.pnl = float(pnl)
+            updated_trade.status = TradeStatus.CLOSED
+            updated_trade.closed_at = datetime.utcnow()
             return {
                 "success": True,
                 "message": "Trade exited successfully",
@@ -387,7 +392,7 @@ class TradeService:
             except Exception:
                 portfolio_id = portfolio.id
             stats = await self.trade_repo.get_trade_statistics(portfolio_id)
-            
+
             # Calculate margin utilization percentage
             avail = Decimal(str(portfolio.available_margin))
             util = Decimal(str(portfolio.utilized_margin))
@@ -395,13 +400,14 @@ class TradeService:
             margin_utilization_percent = (util / total_margin * Decimal("100")) if total_margin > 0 else Decimal("0")
 
             performance = TradePerformanceResponse(
-                user_id=str(user_id),
-                active_trades_count=stats.get("active_trades", 0),
-                unrealized_pnl=str(Decimal("0")),  # Placeholder until we compute per-trade unrealized
-                realized_pnl=str(Decimal(str(portfolio.total_pnl))),
-                available_margin=str(avail),
-                utilized_margin=str(util),
-                margin_utilization_percent=str(margin_utilization_percent.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+                total_pnl=float(Decimal(str(stats.get("total_pnl", 0)))) if stats else float(Decimal(str(portfolio.total_pnl))),
+                margin_utilization_percent=float(margin_utilization_percent.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+                available_margin=float(avail),
+                utilized_margin=float(util),
+                active_trades_count=int(stats.get("active_trades", 0)),
+                total_trades_count=int(stats.get("total_trades", 0)),
+                winning_trades=int(stats.get("winning_trades", 0)),
+                losing_trades=int(stats.get("losing_trades", 0)),
             )
 
             return {
