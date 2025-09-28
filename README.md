@@ -2,6 +2,8 @@
 
 A FastAPI/Flask hybrid backend for a paper trading application with user authentication, portfolio management, trading, and **real-time market data**.
 
+
+
 ## 🚀 Features
 
 - **User Authentication** - JWT-based login, all endpoints protected
@@ -18,7 +20,7 @@ A FastAPI/Flask hybrid backend for a paper trading application with user authent
 - **Comprehensive Testing** - Unit/integration tests and runners
 
 ## 🏗️ Architecture
-
+## Layered Architecture is Used
 ### Dual Server Setup
 - **FastAPI Server** (Port 8000) - REST API endpoints
 - **Flask-SocketIO Server** (Port 5000) - WebSocket connections
@@ -34,13 +36,26 @@ If you want the diagram to render in the README, place the image under `docs/ima
 
 ![LLD Class Diagram](https://uml.planttext.com/plantuml/png/TLNBRkCm3BmRy3y8lUoflx3eDfjZi4MzHSzQcKc8A991qMs3elzUFxAMH2j7SsZEK9gn7m9hulvirHzt-VXBkaLtQ2w1uLnNuOIkqwJFgjFcf0_GyCM28Z2itS52sc7ykVCE7Azwwih2dXLxHNWuicfn1D6x4ReELdSxtu8DT-gphfGoLeUWNWBGL8wb9q-yznQzg8_2GTIUlOMjwuSzlZAcP-XyGFQ4iEPRm4k1j0HEp2cGapL0RsW4qQ-UZrT032fN7tkqBP2elcesnxIwqtG2_grPBsDoCHllcBorG6iz4HCq9M0vaH8uoqYHNCKEszR2koPOYOXGVesb-jW_s0sD7hsq9V8hfeqN7EFP_DCXdGujXet5OL8iDjuC6oJFm3p48iZvBup2iWsOdf3_s-37CDzE-i8Hk-7zt6Bg_lvdwlA2qQOMwNhXkQadJK2H9-v-YoPsb0WYMbU9WPSTqWn8F1vBwlAeEtrtrL6CNvgBE6VnVHgG0hnAogpoUkqh1Pb9vksYlQUEBD4tyDJ48bctDX0TCWg56Du-CHdBgRFmoPZrHnfnWRa60SudA8frzG2k7NunTVKD)
 
-Recommended repo path once copied:
 
-`docs/images/tradimg.png`
+## 🧩 Design Patterns Used
 
-```markdown
-![LLD Class Diagram](docs/images/tradimg.png)
-```
+- **Observer**
+  - Market data produced in `services/market_service.py` is broadcast to WebSocket clients via `core/socket.py`. Clients subscribe/unsubscribe to symbols, decoupling producers from consumers and enabling real-time updates.
+
+- **Builder (TradeBuilder)**
+  - Trade construction and business-rule validation are encapsulated in `services/trade_service.py` using a fluent builder-like approach before persistence and margin checks.
+
+- **Repository**
+  - Data access is isolated via `repositories/` (`user_repository.py`, `portfolio_repository.py`, `trade_repository.py`), keeping controllers/services storage-agnostic and testable.
+
+- **Dependency Injection (FastAPI Depends)**
+  - Auth/user context is injected with `fastapi.Depends`, e.g., `get_current_user` and `require_role` in `middleware/auth_middleware.py`, resulting in thin controllers.
+
+- **Singleton (module-level instances)**
+  - Shared clients/services exposed once, e.g., `core/redis_client.py`'s `redis_client` and `services/market_service.py`'s `market_service`, centralizing resource management.
+
+- **Middleware (cross-cutting concerns)**
+  - Authentication/authorization centralized in `middleware/auth_middleware.py`, applied consistently to REST and WebSocket flows.
 
 ## 🗄️ Database Design
 
