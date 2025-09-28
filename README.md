@@ -1,235 +1,248 @@
-# Paper Trading API
+# Paper Trading Backend
 
-A FastAPI backend application for paper trading with user authentication and portfolio management.
+A FastAPI/Flask hybrid backend for a paper trading application with user authentication, portfolio management, and **real-time market data**.
 
-## Features
+## 🚀 Features
 
-- User registration with validation
-- Password hashing using bcrypt
-- MongoDB integration with Motor (async driver)
-- Clean layered architecture
-- Environment-based configuration
-- Comprehensive error handling and logging
+- **User Authentication** - JWT-based registration and login
+- **Real-time Market Data** - Live stock prices via Finnhub WebSocket API
+- **WebSocket Support** - Real-time price updates to connected clients
+- **Redis Integration** - Efficient price storage with configurable limits
+- **RESTful API** - Comprehensive endpoints for all functionality
+- **Layered Architecture** - Clean separation of concerns
+- **Comprehensive Testing** - Full test suite for all components
 
-## Tech Stack
+## 🏗️ Architecture
 
-- **FastAPI** - Modern, fast web framework for building APIs
-- **Motor** - Async MongoDB driver
-- **Pydantic** - Data validation using Python type annotations
-- **bcrypt** - Password hashing
-- **python-dotenv** - Environment variable management
+### Dual Server Setup
+- **FastAPI Server** (Port 8000) - REST API endpoints
+- **Flask-SocketIO Server** (Port 5000) - WebSocket connections
 
-## Project Structure
+### Data Flow
+1. **Finnhub WebSocket** → **Market Service** → **Redis Storage**
+2. **Redis** → **Polling Service** → **SocketIO Broadcast**
+3. **Client Requests** → **FastAPI Controllers** → **Services** → **Database/Redis**
 
-```
-PaperTrading/
-├── main.py                     # Application entry point
-├── requirements.txt            # Python dependencies
-├── .env                       # Environment variables
-├── .env.example              # Environment variables template
-├── README.md                 # This file
-├── core/
-│   ├── __init__.py
-│   ├── config.py             # Configuration settings
-│   └── database.py           # Database connection
-├── models/
-│   ├── __init__.py
-│   ├── user.py               # User Pydantic models
-│   └── portfolio.py          # Portfolio Pydantic models
-├── repositories/
-│   ├── __init__.py
-│   ├── user_repository.py    # User database operations
-│   └── portfolio_repository.py # Portfolio database operations
-├── services/
-│   ├── __init__.py
-│   └── auth_service.py       # Authentication business logic
-├── controllers/
-│   ├── __init__.py
-│   └── auth_controller.py    # Authentication API endpoints
-└── utils/
-    ├── __init__.py
-    └── security.py           # Password hashing utilities
-```
-
-## Setup Instructions
-
-### Prerequisites
+## 📋 Prerequisites
 
 - Python 3.8+
-- MongoDB (running locally or accessible via connection string)
+- MongoDB (for user data)
+- Redis (for market data)
+- Finnhub API Token (free at [finnhub.io](https://finnhub.io))
 
-### Installation
+## 🛠️ Installation
 
-1. **Clone or navigate to the project directory:**
+1. **Clone and navigate to the project:**
    ```bash
-   cd "E:\react project\PaperTrading"
+   cd "e:\react project\PaperTrading"
    ```
 
-2. **Create a virtual environment (recommended):**
-   ```bash
-   python -m venv venv
-   venv\Scripts\activate  # On Windows
-   # source venv/bin/activate  # On macOS/Linux
-   ```
-
-3. **Install dependencies:**
+2. **Install dependencies:**
    ```bash
    pip install -r requirements.txt
    ```
 
-4. **Configure environment variables:**
-   - Copy `.env.example` to `.env`
-   - Update the values in `.env` as needed:
+3. **Setup environment variables:**
+   ```bash
+   cp .env.example .env
+   ```
+   
+   Edit `.env` with your configuration:
    ```env
+   # Database Configuration
    MONGO_URI=mongodb://localhost:27017
    DATABASE_NAME=paper_trading
+   
+   # Security Configuration
    JWT_SECRET_KEY=your-super-secret-jwt-key-change-this-in-production
+   
+   # Market Data Configuration
+   FINNHUB_TOKEN=your-finnhub-api-token-here
+   REDIS_URL=redis://localhost:6379/0
+   REDIS_SIZE=10000
+   UPDATE_INTERVAL=1
    ```
 
-5. **Start MongoDB:**
-   - Make sure MongoDB is running on your system
-   - Default connection: `mongodb://localhost:27017`
+4. **Start required services:**
+   ```bash
+   # Start MongoDB (if not running)
+   mongod
+   
+   # Start Redis (if not running)  
+   redis-server
+   ```
 
-6. **Run the application:**
+5. **Run the application:**
    ```bash
    python main.py
    ```
-   
-   Or using uvicorn directly:
-   ```bash
-   uvicorn main:app --reload --host 0.0.0.0 --port 5000
-   ```
 
-The API will be available at `http://localhost:5000`
+## 🌐 API Endpoints
 
-## API Documentation
+### Authentication
+- `POST /auth/register` - User registration
+- `POST /auth/login` - User login (returns JWT token)
 
-Once the application is running, you can access:
+### Market Data
+- `GET /market/live/{symbol}` - Get/subscribe to live price
+- `GET /market/prices` - Get all tracked prices
+- `GET /market/subscriptions` - Get subscribed symbols
+- `POST /market/subscribe/{symbol}` - Manual subscription
+- `DELETE /market/subscriptions/{symbol}` - Unsubscribe
+- `GET /market/status` - Service status
 
-- **Interactive API docs (Swagger UI):** `http://localhost:5000/docs`
-- **Alternative API docs (ReDoc):** `http://localhost:5000/redoc`
+### WebSocket Events
+- **Client → Server**: `subscribe_symbol`, `unsubscribe_symbol`
+- **Server → Client**: `price_update`, `connected`, `subscribed`, `unsubscribed`
 
-## API Endpoints
+## 🔌 WebSocket Usage
 
-### POST /auth/register
+Connect to WebSocket at `ws://localhost:5000/socket.io/`
 
-Register a new user with portfolio creation.
+```javascript
+const socket = io('http://localhost:5000');
 
-**Request Body:**
-```json
-{
-  "client_id": "unique_client_id",
-  "name": "John Doe",
-  "email": "john.doe@example.com",
-  "phone": "1234567890",
-  "password": "secure_password",
-  "initial_amount": 10000.0
-}
+// Listen for price updates
+socket.on('price_update', (data) => {
+    console.log(`${data.symbol}: $${data.price} at ${data.timestamp}`);
+});
+
+// Subscribe to a symbol
+socket.emit('subscribe_symbol', { symbol: 'AAPL' });
 ```
 
-**Validation Rules:**
-- `client_id`: Must be unique
-- `name`: Letters and spaces only
-- `phone`: Exactly 10 digits
-- `email`: Valid email format
-- `password`: Non-empty string
-- `initial_amount`: Non-negative number
+## 🧪 Testing
 
-**Success Response (200):**
-```json
-{
-  "message": "User created successfully"
-}
-```
-
-**Error Response (400):**
-```json
-{
-  "detail": "Client ID already exists"
-}
-```
-
-## Database Schema
-
-### Users Collection
-```json
-{
-  "_id": "ObjectId",
-  "client_id": "string (unique)",
-  "name": "string",
-  "email": "string (unique)",
-  "phone": "string",
-  "password_hash": "string",
-  "role": "user"
-}
-```
-
-### Portfolios Collection
-```json
-{
-  "_id": "ObjectId",
-  "user_id": "ObjectId (reference to users)",
-  "available_margin": "number",
-  "utilized_margin": "number",
-  "total_pnl": "number"
-}
-```
-
-## Development
-
-### Running in Development Mode
-
-The application includes auto-reload functionality when running with:
+### Run Authentication Tests Only
 ```bash
-python main.py
+python testing/test_registration.py
 ```
 
-### Error Handling
+### Run All Tests (Including Market Data)
+```bash
+python testing/test_registration.py --comprehensive
+```
 
-The application includes comprehensive error handling:
-- Input validation errors return 400 status codes
-- Duplicate entries return 400 status codes with specific messages
-- Server errors return 500 status codes
-- All errors are logged to the console with detailed information
+### Run Market Data Tests Only
+```bash
+python testing/test_market_data.py
+```
 
-### Logging
+## 📊 Usage Examples
 
-Registration attempts are logged to the console:
-- Success: `"User registered successfully: client_id=<id>"`
-- Failure: `"Registration failed for client_id=<id>: <reason>"`
+### 1. Subscribe to Stock Price
+```bash
+curl "http://localhost:8000/market/live/AAPL"
+```
 
-## Security Features
+### 2. Get All Tracked Prices
+```bash
+curl "http://localhost:8000/market/prices"
+```
 
-- Passwords are hashed using bcrypt with salt
-- Environment variables for sensitive configuration
-- Input validation using Pydantic models
-- Proper HTTP status codes and error messages
+### 3. Check Service Status
+```bash
+curl "http://localhost:8000/market/status"
+```
 
-## Future Enhancements
+### 4. Subscribe to Crypto
+```bash
+curl "http://localhost:8000/market/live/BINANCE:BTCUSDT"
+```
 
-- JWT token-based authentication
-- User login endpoint
-- Password reset functionality
-- Role-based access control
-- Portfolio management endpoints
-- Trading functionality
+## 🔧 Configuration
 
-## Troubleshooting
+### Environment Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `FINNHUB_TOKEN` | Finnhub API token | Required |
+| `REDIS_URL` | Redis connection URL | `redis://localhost:6379/0` |
+| `REDIS_SIZE` | Max keys in Redis | `10000` |
+| `UPDATE_INTERVAL` | Polling interval (seconds) | `5` |
+| `MONGO_URI` | MongoDB connection | `mongodb://localhost:27017` |
+| `JWT_SECRET_KEY` | JWT signing key | Required |
+
+### Supported Symbols
+
+The system supports various symbol formats:
+- **US Stocks**: `AAPL`, `TSLA`, `MSFT`
+- **Crypto**: `BINANCE:BTCUSDT`, `COINBASE:BTC-USD`
+- **Forex**: `OANDA:EUR_USD`
+
+## 🏃‍♂️ Quick Start
+
+1. **Get Finnhub Token**: Sign up at [finnhub.io](https://finnhub.io)
+2. **Start Services**: `mongod` and `redis-server`
+3. **Configure**: Update `.env` with your Finnhub token
+4. **Run**: `python main.py`
+5. **Test**: Visit `http://localhost:8000` for API docs
+6. **WebSocket**: Connect to `ws://localhost:5000/socket.io/`
+
+## 📁 Project Structure
+
+```
+PaperTrading/
+├── controllers/          # API endpoints
+│   ├── auth_controller.py
+│   └── market_controller.py
+├── core/                # Core configuration
+│   ├── config.py
+│   ├── database.py
+│   ├── redis_client.py
+│   └── socket.py
+├── models/              # Data models
+│   ├── user.py
+│   ├── portfolio.py
+│   └── market.py
+├── services/            # Business logic
+│   ├── auth_service.py
+│   └── market_service.py
+├── testing/             # Test suite
+│   ├── test_registration.py
+│   └── test_market_data.py
+├── utils/               # Utilities
+│   ├── security.py
+│   └── helpers.py
+└── main.py             # Application entry point
+```
+
+## 🚨 Troubleshooting
 
 ### Common Issues
 
-1. **MongoDB Connection Error:**
-   - Ensure MongoDB is running
-   - Check the `MONGO_URI` in your `.env` file
-   - Verify network connectivity
+1. **WebSocket Connection Failed**
+   - Ensure Flask-SocketIO server is running on port 5000
+   - Check firewall settings
 
-2. **Import Errors:**
-   - Make sure all dependencies are installed: `pip install -r requirements.txt`
-   - Verify you're in the correct directory
+2. **No Price Updates**
+   - Verify Finnhub token is valid
+   - Check if symbols are actively trading
+   - Ensure Redis is running
 
-3. **Port Already in Use:**
-   - Change the port in `main.py` or kill the process using port 5000
+3. **Redis Connection Error**
+   - Start Redis server: `redis-server`
+   - Check Redis URL in `.env`
+
+4. **MongoDB Connection Error**
+   - Start MongoDB: `mongod`
+   - Verify MongoDB URI in `.env`
 
 ### Logs
 
-Check the console output for detailed error messages and registration logs.
+The application provides comprehensive logging. Check console output for:
+- WebSocket connection status
+- Market data subscriptions
+- Redis operations
+- Error messages
+
+## 🤝 Contributing
+
+1. Follow the existing layered architecture
+2. Add tests for new functionality
+3. Update documentation
+4. Ensure proper error handling
+
+## 📄 License
+
+This project is for educational purposes.

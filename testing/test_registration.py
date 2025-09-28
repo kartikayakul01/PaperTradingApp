@@ -3,10 +3,11 @@ Simple test script to verify the registration endpoint works.
 """
 import requests
 import json
+import time
 
 def test_registration():
     """Test the user registration endpoint"""
-    url = "http://localhost:5000/auth/register"
+    url = "http://localhost:8000/auth/register"
     
     # Test data
     test_user = {
@@ -34,13 +35,13 @@ def test_registration():
             print("❌ Registration test FAILED!")
             
     except requests.exceptions.ConnectionError:
-        print("❌ Could not connect to the server. Make sure the FastAPI app is running on port 5000.")
+        print("❌ Could not connect to the server. Make sure the FastAPI app is running on port 8000.")
     except Exception as e:
         print(f"❌ Test failed with error: {str(e)}")
 
 def test_login():
     """Test the user login endpoint and verify JWT token in response headers"""
-    url = "http://localhost:5000/auth/login"
+    url = "http://localhost:8000/auth/login"
     
     # Test data - use the same user from registration test
     test_login_data = {
@@ -85,7 +86,7 @@ def test_login():
             print("❌ Login test FAILED!")
             
     except requests.exceptions.ConnectionError:
-        print("❌ Could not connect to the server. Make sure the FastAPI app is running on port 5000.")
+        print("❌ Could not connect to the server. Make sure the FastAPI app is running on port 8000.")
     except Exception as e:
         print(f"❌ Test failed with error: {str(e)}")
 
@@ -95,15 +96,65 @@ def run_all_tests():
     print("RUNNING AUTHENTICATION TESTS")
     print("=" * 60)
     
+    # Clean up any existing test data
+    try:
+        import subprocess
+        import sys
+        result = subprocess.run([sys.executable, "testing/cleanup_test_data.py"], 
+                              capture_output=True, text=True, timeout=10)
+        if result.returncode == 0:
+            print("🧹 Test data cleanup completed")
+        else:
+            print("⚠️  Test data cleanup had issues (continuing anyway)")
+    except Exception as e:
+        print(f"⚠️  Could not run cleanup: {e}")
+    
     # Run registration test
     test_registration()
+    
+    # Wait a moment between tests to avoid race conditions
+    time.sleep(1)
     
     # Run login test
     test_login()
     
     print("\n" + "=" * 60)
-    print("TESTS COMPLETED")
+    print("AUTHENTICATION TESTS COMPLETED")
     print("=" * 60)
 
-if __name__ == "__main__":
+def run_comprehensive_tests():
+    """Run all tests including market data tests"""
+    print("=" * 80)
+    print("RUNNING COMPREHENSIVE PAPER TRADING TESTS")
+    print("=" * 80)
+    
+    # Run authentication tests first
     run_all_tests()
+    
+    # Import and run market data tests
+    try:
+        from test_market_data import MarketDataTester
+        print("\n" + "=" * 80)
+        print("STARTING MARKET DATA TESTS")
+        print("=" * 80)
+        
+        market_tester = MarketDataTester()
+        market_tester.run_all_tests()
+        
+    except ImportError as e:
+        print(f"\n❌ Could not import market data tests: {e}")
+        print("Make sure test_market_data.py is in the same directory.")
+    except Exception as e:
+        print(f"\n❌ Market data tests failed: {e}")
+    
+    print("\n" + "=" * 80)
+    print("ALL TESTS COMPLETED")
+    print("=" * 80)
+
+if __name__ == "__main__":
+    # Check if user wants to run comprehensive tests
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "--comprehensive":
+        run_comprehensive_tests()
+    else:
+        run_all_tests()

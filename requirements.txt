@@ -8,3 +8,9 @@ bcrypt==4.1.2
 python-multipart==0.0.6
 requests==2.31.0
 PyJWT==2.8.0
+flask==2.3.3
+flask-socketio==5.3.6
+flask-cors==4.0.0
+redis==5.0.1
+websocket-client==1.6.4
+python-socketio[client]==5.9.0

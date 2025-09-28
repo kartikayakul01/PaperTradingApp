@@ -20,5 +20,11 @@ class Settings:
     # Application settings
     APP_NAME: str = os.getenv("APP_NAME", "Paper Trading API")
     DEBUG: bool = os.getenv("DEBUG", "False").lower() == "true"
+    
+    # Market Data settings
+    FINNHUB_TOKEN: str = os.getenv("FINNHUB_TOKEN", "")
+    REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    REDIS_SIZE: int = int(os.getenv("REDIS_SIZE", "10000"))
+    UPDATE_INTERVAL: int = int(os.getenv("UPDATE_INTERVAL", "5"))
 
 settings = Settings()
