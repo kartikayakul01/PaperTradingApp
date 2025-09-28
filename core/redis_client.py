@@ -163,5 +163,34 @@ class RedisClient:
             logger.error(f"Failed to get Redis stats: {e}")
             return {"connected": False, "error": str(e)}
 
+    # --- Concurrency helpers ---
+    def acquire_lock(self, key: str, ttl: int = 10) -> bool:
+        """Acquire a simple Redis lock with TTL using SET NX EX.
+        Returns True if lock acquired, False otherwise.
+        """
+        if not self.client:
+            logger.error("Redis client not connected")
+            return False
+        try:
+            namespaced = f"lock:{key}"
+            # Use a timestamp token; for simple use-cases we don't validate token on release
+            result = self.client.set(namespaced, str(int(datetime.now().timestamp())), nx=True, ex=ttl)
+            return bool(result)
+        except Exception as e:
+            logger.error(f"Failed to acquire lock {key}: {e}")
+            return False
+
+    def release_lock(self, key: str) -> bool:
+        """Release a previously acquired lock. Returns True if removed."""
+        if not self.client:
+            logger.error("Redis client not connected")
+            return False
+        try:
+            namespaced = f"lock:{key}"
+            return self.client.delete(namespaced) > 0
+        except Exception as e:
+            logger.error(f"Failed to release lock {key}: {e}")
+            return False
+
 # Global Redis client instance
 redis_client = RedisClient()

@@ -10,8 +10,8 @@ from utils.security import verify_jwt_token
 # Configure logging
 logger = logging.getLogger(__name__)
 
-# HTTP Bearer token scheme
-security = HTTPBearer()
+# HTTP Bearer token scheme (do not auto-raise 403 on missing header)
+security = HTTPBearer(auto_error=False)
 
 class AuthenticationError(Exception):
     """Custom exception for authentication errors."""
@@ -31,6 +31,14 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
         HTTPException: If token is invalid or missing
     """
     try:
+        # If no Authorization header, return 401
+        if credentials is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        
         # Extract token from credentials
         token = credentials.credentials
         

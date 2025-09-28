@@ -13,7 +13,9 @@ from core.socket import socketio, flask_app
 from controllers.auth_controller import auth_router
 from controllers.market_controller import market_router
 from controllers.portfolio_controller import portfolio_router
+from controllers.trade_controller import trade_router
 from services.market_service import market_service
+from services.trade_watcher import start_trade_watcher, stop_trade_watcher
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -26,6 +28,8 @@ async def lifespan(app: FastAPI):
     await connect_to_mongo()
     logger.info("Starting market data service...")
     market_service.start()
+    logger.info("Starting trade watcher service...")
+    await start_trade_watcher()
     
     yield
     
@@ -33,6 +37,8 @@ async def lifespan(app: FastAPI):
     await close_mongo_connection()
     logger.info("Stopping market data service...")
     market_service.stop()
+    logger.info("Stopping trade watcher service...")
+    await stop_trade_watcher()
 
 # Create FastAPI app
 app = FastAPI(
@@ -55,6 +61,7 @@ app.add_middleware(
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
 app.include_router(market_router, prefix="/market", tags=["Market Data"])
 app.include_router(portfolio_router, prefix="/portfolio", tags=["Portfolio"])
+app.include_router(trade_router, prefix="/trades", tags=["Trading"])
 
 @app.get("/")
 async def root():
@@ -63,7 +70,10 @@ async def root():
         "features": [
             "User Authentication",
             "Real-time Market Data",
-            "WebSocket Support"
+            "WebSocket Support",
+            "Trading System",
+            "Portfolio Management",
+            "Automated Trade Monitoring"
         ],
         "websocket_url": "ws://localhost:5000/socket.io/",
         "market_status_url": "/market/status"
